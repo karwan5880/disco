@@ -9,5 +9,9 @@
   "license": "MIT",
   "devDependencies": {
     "electron": "^45.7.0"
+  },
+  "dependencies": {
+    "butterchurn": "^2.6.7",
+    "butterchurn-presets": "^2.4.7"
   }
 }

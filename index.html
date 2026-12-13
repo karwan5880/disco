@@ -16,10 +16,13 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<canvas id="mc" style="position:fixed;inset:0"></canvas>
+<script src="node_modules/butterchurn/lib/butterchurn.min.js"></script>
+<script src="node_modules/butterchurn-presets/lib/butterchurnPresets.min.js"></script>
 <div id="start">
   <button id="sys">Sync to system audio</button>
   <button id="mic">Sync to microphone</button>
-  <div id="msg">System audio: pick "Entire screen" and tick "Share system audio".<br>F = fullscreen. Click = toggle UI.</div>
+  <div id="msg">System audio: pick "Entire screen" and tick "Share system audio".<br>F = fullscreen. M = Milkdrop / disco. N = next preset. Click = toggle UI.</div>
 </div>
 <script>
 const cv = document.getElementById('c'), g = cv.getContext('2d');
@@ -49,7 +52,9 @@ async function begin(kind){
     stream.getTracks().forEach(t => t.onended = () => { stop(); startEl.style.display = 'flex'; msg.textContent = 'Sharing stopped. Click a button to sync again.'; });
     ac = new AudioContext(); await ac.resume();
     an = ac.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .6;
-    ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
+    const src = ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+    src.connect(an);
+    milkStart(src);
     avg = 0;
     console.log('disco: audio tracks', stream.getAudioTracks().length);
     setTimeout(() => { if(an){ an.getByteFrequencyData(freq); console.log('disco: level', freq.reduce((a, b) => a + b, 0)); } }, 2000);
@@ -67,8 +72,37 @@ cv.onclick = () => { if(an) startEl.style.display = startEl.style.display === 'n
 
 const band = (a, b) => { let s = 0; for(let i = a; i < b; i++) s += freq[i]; return s / (b - a) / 255; };
 
+// Milkdrop mode: butterchurn (MIT, github.com/jberg/butterchurn) + butterchurn-presets (MIT)
+const mc = document.getElementById('mc');
+let viz = null, mode = 'milk', presets = {}, names = [], nextAt = 0;
+function milkSize(){ mc.width = innerWidth * devicePixelRatio; mc.height = innerHeight * devicePixelRatio; viz?.setRendererSize(mc.width, mc.height); }
+addEventListener('resize', milkSize);
+function nextPreset(blend = 2.7){
+  if(!viz || !names.length) return;
+  const n = names[Math.floor(Math.random() * names.length)];
+  viz.loadPreset(presets[n], blend); console.log('disco: preset', n);
+  nextAt = performance.now() + 20000;
+}
+function milkStart(src){
+  try{
+    if(!window.butterchurn){ console.log('disco: butterchurn missing, run npm install'); mode = 'disco'; mc.style.display = 'none'; return; }
+    milkSize();
+    viz = butterchurn.default.createVisualizer(ac, mc, {width: mc.width, height: mc.height, pixelRatio: 1});
+    viz.connectAudio(src);
+    presets = butterchurnPresets.getPresets(); names = Object.keys(presets);
+    nextPreset(0);
+  }catch(e){ console.log('disco: milkdrop failed', e.message); mode = 'disco'; }
+  mc.style.display = mode === 'milk' ? 'block' : 'none';
+}
+addEventListener('keydown', e => {
+  if(e.key === 'm'){ mode = mode === 'milk' ? 'disco' : 'milk'; mc.style.display = mode === 'milk' && viz ? 'block' : 'none'; }
+  if(e.key === 'n') nextPreset();
+});
+mc.onclick = () => cv.onclick();
+
 function frame(t){
   requestAnimationFrame(frame);
+  if(mode === 'milk' && viz){ viz.render(); if(t > nextAt) nextPreset(); return; }
   let bass = 0, mid = 0, high = 0;
   if(an){
     an.getByteFrequencyData(freq);

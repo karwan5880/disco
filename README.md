@@ -9,7 +9,7 @@ Reads system audio directly (WASAPI loopback). No share picker, no "Stop sharing
     npm install
     npm start
 
-F = toggle fullscreen, Esc = quit.
+Starts in Milkdrop mode (butterchurn, MIT). M = Milkdrop / disco, N = next preset, F = fullscreen, Esc = quit.
 
 ## Browser
 
