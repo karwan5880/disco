@@ -1,0 +1,13 @@
+{
+  "name": "disco",
+  "version": "1.0.0",
+  "description": "Fullscreen RGB disco lights synced to system audio",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.7.0"
+  }
+}

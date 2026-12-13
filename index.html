@@ -51,13 +51,17 @@ async function begin(kind){
     an = ac.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .6;
     ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
     avg = 0;
+    console.log('disco: audio tracks', stream.getAudioTracks().length);
+    setTimeout(() => { if(an){ an.getByteFrequencyData(freq); console.log('disco: level', freq.reduce((a, b) => a + b, 0)); } }, 2000);
     freq = new Uint8Array(an.frequencyBinCount);
     startEl.style.display = 'none';
     document.documentElement.requestFullscreen?.().catch(()=>{});
-  }catch(e){ msg.textContent = 'Failed: ' + e.message; }
+  }catch(e){ msg.textContent = 'Failed: ' + e.message; console.log('disco: failed', e.message); }
 }
 document.getElementById('sys').onclick = () => begin('sys');
 document.getElementById('mic').onclick = () => begin('mic');
+// desktop app: system audio comes via loopback, no picker, so start straight away
+if(navigator.userAgent.includes('Electron')) begin('sys');
 addEventListener('keydown', e => { if(e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); });
 cv.onclick = () => { if(an) startEl.style.display = startEl.style.display === 'none' ? 'flex' : 'none'; };
 
