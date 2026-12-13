@@ -29,16 +29,25 @@ let W, H, an, freq, hue = 0, flash = 0, avg = 0, lastBeat = 0, beams = [];
 function size(){ W = cv.width = innerWidth * devicePixelRatio; H = cv.height = innerHeight * devicePixelRatio; }
 addEventListener('resize', size); size();
 
+let ac, cur;
+function stop(){
+  cur?.getTracks().forEach(t => t.stop()); cur = null;
+  ac?.close().catch(()=>{}); ac = null; an = null;
+}
 async function begin(kind){
+  stop();
   try{
     const stream = kind === 'sys'
-      ? await navigator.mediaDevices.getDisplayMedia({video:true, audio:true})
+      ? await navigator.mediaDevices.getDisplayMedia({video:true, audio:true, systemAudio:'include'})
       : await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
-    if(!stream.getAudioTracks().length){ msg.textContent = 'No audio track. Tick "Share system audio" and retry.'; return; }
-    stream.getVideoTracks().forEach(t => t.stop());
-    const ac = new AudioContext();
+    if(!stream.getAudioTracks().length){ stream.getTracks().forEach(t => t.stop()); msg.textContent = 'No audio track. Tick "Share system audio" and retry.'; return; }
+    cur = stream;
+    // keep the video track alive: stopping it can end the whole capture
+    stream.getTracks().forEach(t => t.onended = () => { stop(); startEl.style.display = 'flex'; msg.textContent = 'Sharing stopped. Click a button to sync again.'; });
+    ac = new AudioContext(); await ac.resume();
     an = ac.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .6;
     ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
+    avg = 0;
     freq = new Uint8Array(an.frequencyBinCount);
     startEl.style.display = 'none';
     document.documentElement.requestFullscreen?.().catch(()=>{});
