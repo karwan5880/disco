@@ -37,9 +37,12 @@ function stop(){
 async function begin(kind){
   stop();
   try{
+    // CaptureController: stop Chrome from jumping to the shared tab
+    const cc = window.CaptureController ? new CaptureController() : null;
     const stream = kind === 'sys'
-      ? await navigator.mediaDevices.getDisplayMedia({video:true, audio:true, systemAudio:'include'})
+      ? await navigator.mediaDevices.getDisplayMedia({video:true, audio:true, systemAudio:'include', ...(cc && {controller: cc})})
       : await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+    try{ cc?.setFocusBehavior('no-focus-change'); }catch(e){}
     if(!stream.getAudioTracks().length){ stream.getTracks().forEach(t => t.stop()); msg.textContent = 'No audio track. Tick "Share system audio" and retry.'; return; }
     cur = stream;
     // keep the video track alive: stopping it can end the whole capture
