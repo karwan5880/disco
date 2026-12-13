@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>disco</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
+  canvas{display:block;width:100vw;height:100vh}
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;
+    color:#fff;font:16px system-ui;background:#000;cursor:default}
+  #start button{font:16px system-ui;padding:12px 24px;border:1px solid #fff;background:none;color:#fff;cursor:pointer}
+  #start button:hover{background:#fff;color:#000}
+  #msg{opacity:.6;font-size:13px;max-width:420px;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="start">
+  <button id="sys">Sync to system audio</button>
+  <button id="mic">Sync to microphone</button>
+  <div id="msg">System audio: pick "Entire screen" and tick "Share system audio".<br>F = fullscreen. Click = toggle UI.</div>
+</div>
+<script>
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const startEl = document.getElementById('start'), msg = document.getElementById('msg');
+let W, H, an, freq, hue = 0, flash = 0, avg = 0, lastBeat = 0, beams = [];
+
+function size(){ W = cv.width = innerWidth * devicePixelRatio; H = cv.height = innerHeight * devicePixelRatio; }
+addEventListener('resize', size); size();
+
+async function begin(kind){
+  try{
+    const stream = kind === 'sys'
+      ? await navigator.mediaDevices.getDisplayMedia({video:true, audio:true})
+      : await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+    if(!stream.getAudioTracks().length){ msg.textContent = 'No audio track. Tick "Share system audio" and retry.'; return; }
+    stream.getVideoTracks().forEach(t => t.stop());
+    const ac = new AudioContext();
+    an = ac.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .6;
+    ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(an);
+    freq = new Uint8Array(an.frequencyBinCount);
+    startEl.style.display = 'none';
+    document.documentElement.requestFullscreen?.().catch(()=>{});
+  }catch(e){ msg.textContent = 'Failed: ' + e.message; }
+}
+document.getElementById('sys').onclick = () => begin('sys');
+document.getElementById('mic').onclick = () => begin('mic');
+addEventListener('keydown', e => { if(e.key === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); });
+cv.onclick = () => { if(an) startEl.style.display = startEl.style.display === 'none' ? 'flex' : 'none'; };
+
+const band = (a, b) => { let s = 0; for(let i = a; i < b; i++) s += freq[i]; return s / (b - a) / 255; };
+
+function frame(t){
+  requestAnimationFrame(frame);
+  let bass = 0, mid = 0, high = 0;
+  if(an){
+    an.getByteFrequencyData(freq);
+    bass = band(1, 8); mid = band(8, 80); high = band(80, 300);
+    avg = avg * .95 + bass * .05;
+    if(bass > avg * 1.3 && bass > .3 && t - lastBeat > 180){   // beat
+      lastBeat = t; flash = 1; hue += 60 + Math.random() * 90;
+      for(let i = 0; i < 3; i++) beams.push({a: Math.random() * 6.28, v: (Math.random() - .5) * .04, h: hue + i * 120, life: 1});
+    }
+  }
+  hue += .3 + mid * 3;
+  flash *= .88;
+
+  // background wash
+  g.fillStyle = `hsl(${hue},100%,${4 + flash * 40}%)`; g.fillRect(0, 0, W, H);
+
+  // radial pulse
+  const cx = W / 2, cy = H / 2, R = Math.max(W, H);
+  const rg = g.createRadialGradient(cx, cy, 0, cx, cy, R * (.3 + bass * .7));
+  rg.addColorStop(0, `hsla(${hue + 180},100%,60%,${.2 + bass * .8})`); rg.addColorStop(1, 'hsla(0,0%,0%,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, W, H);
+
+  // laser beams
+  g.globalCompositeOperation = 'lighter';
+  beams = beams.filter(b => (b.life -= .015) > 0);
+  for(const b of beams){
+    b.a += b.v;
+    g.strokeStyle = `hsla(${b.h},100%,60%,${b.life})`; g.lineWidth = (4 + high * 30) * devicePixelRatio;
+    g.beginPath(); g.moveTo(cx, H); g.lineTo(cx + Math.cos(b.a) * R * 2, H + Math.sin(b.a) * R * 2 - R * 2); g.stroke();
+  }
+
+  // spectrum bars
+  if(an){
+    const n = 64, bw = W / n;
+    for(let i = 0; i < n; i++){
+      const v = freq[Math.floor(i * i / n * 4) + 1] / 255, h = v * H * .5;
+      g.fillStyle = `hsla(${hue + i * 6},100%,55%,.8)`;
+      g.fillRect(i * bw, H - h, bw - 2, h); g.fillRect(i * bw, 0, bw - 2, h * .4);
+    }
+  }
+
+  // strobe on hard hits
+  if(flash > .9 && bass > .8){ g.fillStyle = 'rgba(255,255,255,.6)'; g.fillRect(0, 0, W, H); }
+  g.globalCompositeOperation = 'source-over';
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
